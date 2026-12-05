@@ -10,3 +10,4 @@ data:
   PORT: "5000"
   # Workers: this is the default port value, just making it explicit/configurable
   WORKERS: "4"
+  INSTANCE_CONNECTION_NAME: "your-gcp-project-id:region-of-the-sql-instance:name-of-the-sql-instance"

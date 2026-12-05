@@ -16,21 +16,47 @@ spec:
       labels:
         app: mlflow-tracking-server
     spec:
-      containers:
+      volumes:
+      - name: gcp-credentials
+        secret:
+          secretName: mlflow-secrets
+          items:
+          - key: service-account.json
+            path: service-account.json
+      initContainers:
       - name: cloudsql-proxy
-        image: eu.gcr.io/cloudsql-docker/gce-proxy:1.29.0-alpine
-        command: ["/cloud_sql_proxy", "--dir=/cloudsql", "-instances=${GCLOUD_PROJECT_NAME_SQL}:${GCLOUD_ZONE_SQL}:${GCLOUD_SQL_INSTANCE}=tcp:5432"]
+        image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.2
+        restartPolicy: Always
+        args:
+        - --port=5432
+        - --credentials-file=/secrets/service-account.json
+        - --health-check
+        - --http-address=0.0.0.0
+        - --structured-logs
+        - $(INSTANCE_CONNECTION_NAME)
+        env:
+        - name: INSTANCE_CONNECTION_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: mlflow-configmap
+              key: INSTANCE_CONNECTION_NAME
         volumeMounts:
-        - name: ssl-certs
-          mountPath: /etc/ssl/certs
-        - name: cloudsql
-          mountPath: /cloudsql
+        - name: gcp-credentials
+          mountPath: /secrets
+          readOnly: true
+        startupProbe:
+          httpGet:
+            path: /startup
+            port: 9090
+          periodSeconds: 1
+          failureThreshold: 60
         securityContext:
           runAsNonRoot: true
         resources:
           requests:
             cpu: 500m
             memory: 500Mi
+      containers:
       - name: mlflow-tracking-server-base
         image: mlflow-tracking-server:latest
         imagePullPolicy: IfNotPresent
@@ -38,7 +64,10 @@ spec:
         - containerPort: 5000
         env:
         - name: MLFLOW_BACKEND_STORE_URI
-          value: postgresql+psycopg2://${MLFLOW_SQL_USER}:${MLFLOW_SQL_PASSWORD}@127.0.0.1:5432/${MLFLOW_SQL_DB}
+          valueFrom:
+            secretKeyRef:
+              name: mlflow-secrets
+              key: backend-store-uri
         - name: MLFLOW_HOST
           valueFrom:
             configMapKeyRef:
@@ -54,11 +83,21 @@ spec:
             configMapKeyRef:
               name: mlflow-configmap
               key: WORKERS
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 30
         resources:
           requests:
             cpu: 1000m
             memory: 1000Mi
-        securityContext: {}
+        securityContext:
+          runAsNonRoot: true
       dnsPolicy: ClusterFirst
       restartPolicy: Always
       terminationGracePeriodSeconds: 30

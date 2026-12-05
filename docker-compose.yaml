@@ -1,13 +1,16 @@
-version: '3.5'
 services:
     mlflow-backend-store:
-        image: postgres:13
+        image: postgres:17
         volumes:
-            - ~/.mlflow-postgres-data:/var/lib/postgresql/data
+            - mlflow-postgres-data:/var/lib/postgresql/data
         env_file: ./config/local/mlflow_postgres.env
         ports:
             # exposing the db port to check out stuff
             - 15432:5432
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+            interval: 5s
+            retries: 10
         networks:
             - mlops
     mlflow-tracking-server:
@@ -15,14 +18,20 @@ services:
             context: ./mlflow-tracking-server
         restart: always
         depends_on:
-            - mlflow-backend-store
+            mlflow-backend-store:
+                condition: service_healthy
         ports:
             - 5000:5000
-        command: webserver
+        volumes:
+            - mlflow-artifacts:/home/mlflow/mlartifacts
         env_file:
             - ./config/local/mlflow.env
         networks:
             - mlops
+
+volumes:
+    mlflow-postgres-data:
+    mlflow-artifacts:
 
 networks:
   mlops:
