@@ -1,1 +1,8 @@
 .idea
+.DS_Store
+.ipynb_checkpoints/
+.venv/
+__pycache__/
+mlruns/
+mlartifacts/
+mlflow.db
